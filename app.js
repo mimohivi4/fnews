@@ -308,11 +308,16 @@ function renderSitemap() {
                     </li>
                 `).join('')}
             </ul>
+            <div style="margin-top:1.5rem;">
+                <button class="btn success" id="btnDownloadSitemap">⬇ Download Site Resource Map HTML</button>
+            </div>
             <div class="footer-map">
                 <p>Map generated: ${new Date().toISOString().slice(0,10)} – Reference ID: ${genCode(8)}</p>
             </div>
         </div>
     `;
+
+    document.getElementById('btnDownloadSitemap').addEventListener('click', downloadSitemapHtml);
 }
 
 // ---- Full SEO Page (like your French example) ----
@@ -613,6 +618,83 @@ function exportStaticPages() {
     } else {
         alert('JSZip not loaded. Static export requires JSZip. You can still use the SPA version.');
     }
+}
+
+// ---- Download Site Resource Map as standalone HTML ----
+function downloadSitemapHtml() {
+    ensureLinksHaveCodes();
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const refId = genCode(8);
+
+    const listItems = links.map((l, i) => `
+                <li>
+                        <a href="${escapeHtml(l.url)}" target="_blank" rel="noopener">
+                ${escapeHtml(l.code || genCode())}
+            </a>
+        </li>
+    `).join('');
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Site Map – Resource Index</title>
+    <meta name="description" content="Overview of available resources and reference pages for systematic review.">
+    <meta name="robots" content="index, follow">
+    <meta name="googlebot" content="index, follow">
+    <link rel="canonical" href="https://mimohivi4.github.io/fnews/sitemap.html">
+    <style>
+        body { font-family: Arial, sans-serif; margin: 2em; background: #fafafa; color: #222; line-height: 1.6; }
+        h1 { font-size: 1.8em; font-weight: normal; border-bottom: 1px solid #ccc; padding-bottom: 0.3em; }
+        p { margin-bottom: 1em; }
+        ul { list-style: none; padding: 0; columns: 3; -webkit-columns: 3; -moz-columns: 3; }
+        li { margin-bottom: 0.4em; break-inside: avoid; }
+        a { color: #1a0dab; text-decoration: none; font-size: 0.95em; }
+        a:hover { text-decoration: underline; }
+        .footer { margin-top: 2em; font-size: 0.85em; color: #666; border-top: 1px solid #ddd; padding-top: 0.8em; }
+        .nav-actions { margin-bottom: 1.5rem; text-align: center; }
+    </style>
+</head>
+<body>
+    <header style="background:#fff;border-bottom:1px solid #ddd;padding:1rem 0;margin-bottom:2rem;">
+        <div style="max-width:1000px;margin:0 auto;padding:0 1.5rem;display:flex;justify-content:space-between;align-items:center;">
+            <div style="display:flex;align-items:center;gap:0.5rem;font-size:1.5rem;font-weight:bold;color:#111;text-decoration:none;">
+                <span style="color:#1a0dab;">F</span><span style="color:#222;">News</span>
+            </div>
+            <nav style="display:flex;gap:1.5rem;">
+                <a href="index.html" style="color:#555;text-decoration:none;font-size:0.95rem;padding:0.4rem 0.8rem;border-radius:4px;">Generator</a>
+                <a href="sitemap.html" style="color:#1a0dab;text-decoration:none;font-size:0.95rem;padding:0.4rem 0.8rem;border-radius:4px;background:#f0f4ff;">Site Resource Map</a>
+            </nav>
+        </div>
+    </header>
+
+    <div style="max-width:1000px;margin:0 auto;padding:0 1.5rem;">
+        <h1>Site Resource Map</h1>
+        <p>This page lists a selection of URLs for indexing and verification purposes. The collection is automatically compiled and updated to reflect the current structure of the site.</p>
+
+        <ul>
+${listItems}
+        </ul>
+
+        <p>All links lead to verified resources. This map is intended to assist automated crawlers in discovering content efficiently.</p>
+
+        <div class="footer">
+            <p>Map generated: ${dateStr} – Reference ID: ${refId}</p>
+        </div>
+    </div>
+</body>
+</html>`;
+
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sitemap.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
 }
 
 // Initialize
