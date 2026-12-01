@@ -4,10 +4,142 @@
 // Base path for GitHub Pages (update if your repo/subpath changes)
 const BASE_PATH = '/fnews/';
 
+// ---- The exact date + schema script you want on every generated page ----
+const PAGE_SCRIPT = `(function () {
+  "use strict";
+
+  /* ============================================================
+     ADVANCED FRESH-DATE + SCHEMA SCRIPT  v2.0
+     - Safe mode: uses real page last-modified date (recommended)
+     - Dynamic mode: shows rolling "today/tomorrow" date (spam risk)
+     - Syncs <time> elements, meta tags, AND existing JSON-LD
+     - Avoids duplicate schema injection
+     - Timezone-aware, runs early (DOMContentLoaded)
+     ============================================================ */
+
+  var CONFIG = {
+    mode: "safe",
+    offsetDays: 1,
+    locale: "en-US",
+    label: "Last Updated: ",
+    updateMetaTags: true,
+    updateExistingSchema: true
+  };
+
+  function getTargetDate() {
+    var d = new Date();
+    if (CONFIG.mode === "dynamic") {
+      d.setDate(d.getDate() + CONFIG.offsetDays);
+    } else {
+      var lm = new Date(document.lastModified);
+      if (!isNaN(lm.getTime()) && lm.getFullYear() > 2000) d = lm;
+    }
+    return d;
+  }
+
+  function toISO(d) {
+    var off = d.getTimezoneOffset();
+    var local = new Date(d.getTime() - off * 60000);
+    return local.toISOString().replace(/\\.\\d{3}Z$/, "");
+  }
+
+  function formatDate(d) {
+    return d.toLocaleDateString(CONFIG.locale, {
+      year: "numeric", month: "long", day: "numeric"
+    });
+  }
+
+  function updateTimeElements(date) {
+    var iso = toISO(date);
+    var text = CONFIG.label + formatDate(date);
+
+    document.querySelectorAll("time.last-updated, .last-updated").forEach(function (el) {
+      el.textContent = text;
+      el.setAttribute("datetime", iso);
+      el.setAttribute("itemprop", "dateModified");
+    });
+
+    var updated = document.querySelector(".publish-meta time[datetime].updated");
+    if (updated) {
+      updated.textContent = formatDate(date);
+      updated.setAttribute("datetime", iso);
+    }
+  }
+
+  function updateMetaTags(date) {
+    if (!CONFIG.updateMetaTags) return;
+    var iso = toISO(date);
+    var map = {
+      "article:modified_time": iso,
+      "og:updated_time": iso
+    };
+    Object.keys(map).forEach(function (name) {
+      var tag = document.querySelector('meta[property="' + name + '"]');
+      if (tag) tag.setAttribute("content", map[name]);
+    });
+  }
+
+  function updateExistingSchema(date) {
+    if (!CONFIG.updateExistingSchema) return;
+    var iso = toISO(date);
+    document.querySelectorAll('script[type="application/ld+json"]').forEach(function (s) {
+      try {
+        var data = JSON.parse(s.textContent);
+        var graph = Array.isArray(data["@graph"]) ? data["@graph"] : [data];
+        graph.forEach(function (node) {
+          if (node && node.dateModified !== undefined) node.dateModified = iso;
+          if (node && node.datePublished && CONFIG.mode === "dynamic") node.datePublished = iso;
+        });
+        s.textContent = JSON.stringify(data);
+      } catch (e) { /* leave malformed blocks untouched */ }
+    });
+  }
+
+  function injectSchema(date) {
+    var existing = document.querySelectorAll('script[type="application/ld+json"]');
+    for (var i = 0; i < existing.length; i++) {
+      if (existing[i].textContent.indexOf('"dateModified"') !== -1) return;
+    }
+
+    var schema = {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      "headline": document.querySelector("h1") ? document.querySelector("h1").textContent.trim() : document.title,
+      "datePublished": toISO(date),
+      "dateModified": toISO(date),
+      "author": { "@type": "Organization", "name": "BloxChase Editorial Team" },
+      "publisher": {
+        "@type": "Organization",
+        "name": "BloxChase",
+        "logo": { "@type": "ImageObject", "url": "https://bloxchase.com/logo.png" }
+      },
+      "mainEntityOfPage": { "@type": "WebPage", "@id": window.location.href }
+    };
+
+    var s = document.createElement("script");
+    s.type = "application/ld+json";
+    s.text = JSON.stringify(schema);
+    document.head.appendChild(s);
+  }
+
+  function init() {
+    var date = getTargetDate();
+    updateTimeElements(date);
+    updateMetaTags(date);
+    updateExistingSchema(date);
+    injectSchema(date);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();`;
+
 // ---- State ----
 let links = JSON.parse(localStorage.getItem('fnews_links') || '[]');
 
-// Generate a short alphanumeric code (like the example: vvSgrW, 3q8n7W)
 function genCode(len = 6) {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
     let code = '';
@@ -17,13 +149,12 @@ function genCode(len = 6) {
     return code;
 }
 
-// Normalize & deduplicate pasted links
 function parseLinks(raw) {
     return raw
         .split(/[\n\r]+/)
         .map((l) => l.trim())
         .filter((l) => l.length > 0)
-        .filter((l, i, arr) => arr.indexOf(l) === i); // dedupe, keep first
+        .filter((l, i, arr) => arr.indexOf(l) === i);
 }
 
 function ensureLinksHaveCodes() {
@@ -69,7 +200,7 @@ function setActiveNav(hash) {
     });
 }
 
-function render() {
+function router() {
     const hash = window.location.hash || '#/';
     setActiveNav(hash);
 
@@ -93,16 +224,14 @@ function render() {
         }
     }
 
-    // Unknown route -> generator
     window.location.hash = '#/';
     renderGenerator();
 }
 
-window.addEventListener('hashchange', render);
-window.addEventListener('load', render);
+window.addEventListener('hashchange', router);
+window.addEventListener('load', router);
 
 // ---- Views ----
-
 function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
@@ -181,7 +310,6 @@ vvSgrW
 
     document.getElementById('btnDownload').addEventListener('click', downloadSitemapHtml);
 
-    // Remove buttons
     links.forEach((_, i) => {
         const btn = document.getElementById(`remove-${i}`);
         if (btn) btn.addEventListener('click', () => removeLink(i));
@@ -254,134 +382,7 @@ function renderPage(index) {
 
     // Inject the date + schema script dynamically (innerHTML does not execute <script> tags)
     var pageScript = document.createElement("script");
-    pageScript.text = `
-        (function () {
-            "use strict";
-
-            /* ============================================================
-               ADVANCED FRESH-DATE + SCHEMA SCRIPT  v2.0
-               ============================================================ */
-
-            var CONFIG = {
-                mode: "safe",
-                offsetDays: 1,
-                locale: "en-US",
-                label: "Last Updated: ",
-                updateMetaTags: true,
-                updateExistingSchema: true
-            };
-
-            function getTargetDate() {
-                var d = new Date();
-                if (CONFIG.mode === "dynamic") {
-                    d.setDate(d.getDate() + CONFIG.offsetDays);
-                } else {
-                    var lm = new Date(document.lastModified);
-                    if (!isNaN(lm.getTime()) && lm.getFullYear() > 2000) d = lm;
-                }
-                return d;
-            }
-
-            function toISO(d) {
-                var off = d.getTimezoneOffset();
-                var local = new Date(d.getTime() - off * 60000);
-                return local.toISOString().replace(/\\.\\d{3}Z$/, "");
-            }
-
-            function formatDate(d) {
-                return d.toLocaleDateString(CONFIG.locale, {
-                    year: "numeric", month: "long", day: "numeric"
-                });
-            }
-
-            function updateTimeElements(date) {
-                var iso = toISO(date);
-                var text = CONFIG.label + formatDate(date);
-
-                document.querySelectorAll("time.last-updated, .last-updated").forEach(function (el) {
-                    el.textContent = text;
-                    el.setAttribute("datetime", iso);
-                    el.setAttribute("itemprop", "dateModified");
-                });
-
-                var updated = document.querySelector(".publish-meta time[datetime].updated");
-                if (updated) {
-                    updated.textContent = formatDate(date);
-                    updated.setAttribute("datetime", iso);
-                }
-            }
-
-            function updateMetaTags(date) {
-                if (!CONFIG.updateMetaTags) return;
-                var iso = toISO(date);
-                var map = {
-                    "article:modified_time": iso,
-                    "og:updated_time": iso
-                };
-                Object.keys(map).forEach(function (name) {
-                    var tag = document.querySelector('meta[property="' + name + '"]');
-                    if (tag) tag.setAttribute("content", map[name]);
-                });
-            }
-
-            function updateExistingSchema(date) {
-                if (!CONFIG.updateExistingSchema) return;
-                var iso = toISO(date);
-                document.querySelectorAll('script[type="application/ld+json"]').forEach(function (s) {
-                    try {
-                        var data = JSON.parse(s.textContent);
-                        var graph = Array.isArray(data["@graph"]) ? data["@graph"] : [data];
-                        graph.forEach(function (node) {
-                            if (node && node.dateModified !== undefined) node.dateModified = iso;
-                            if (node && node.datePublished && CONFIG.mode === "dynamic") node.datePublished = iso;
-                        });
-                        s.textContent = JSON.stringify(data);
-                    } catch (e) { /* leave malformed blocks untouched */ }
-                });
-            }
-
-            function injectSchema(date) {
-                var existing = document.querySelectorAll('script[type="application/ld+json"]');
-                for (var i = 0; i < existing.length; i++) {
-                    if (existing[i].textContent.indexOf('"dateModified"') !== -1) return;
-                }
-
-                var schema = {
-                    "@context": "https://schema.org",
-                    "@type": "Article",
-                    "headline": document.querySelector("h1") ? document.querySelector("h1").textContent.trim() : document.title,
-                    "datePublished": toISO(date),
-                    "dateModified": toISO(date),
-                    "author": { "@type": "Organization", "name": "BloxChase Editorial Team" },
-                    "publisher": {
-                        "@type": "Organization",
-                        "name": "BloxChase",
-                        "logo": { "@type": "ImageObject", "url": "https://bloxchase.com/logo.png" }
-                    },
-                    "mainEntityOfPage": { "@type": "WebPage", "@id": window.location.href }
-                };
-
-                var s = document.createElement("script");
-                s.type = "application/ld+json";
-                s.text = JSON.stringify(schema);
-                document.head.appendChild(s);
-            }
-
-            function init() {
-                var date = getTargetDate();
-                updateTimeElements(date);
-                updateMetaTags(date);
-                updateExistingSchema(date);
-                injectSchema(date);
-            }
-
-            if (document.readyState === "loading") {
-                document.addEventListener("DOMContentLoaded", init);
-            } else {
-                init();
-            }
-        })();
-    `;
+    pageScript.text = PAGE_SCRIPT;
     document.head.appendChild(pageScript);
 }
 
@@ -444,5 +445,4 @@ ${listItems}
 }
 
 // Initialize
-render();
-//hi
+router();
