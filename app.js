@@ -36,7 +36,7 @@ function saveLinks() {
 }
 
 function addLinks(urls) {
-    const parsed = parseLinks(urls.join('\n'));
+    const parsed = parseLinks(urls);
     const existingUrls = new Set(links.map((l) => l.url));
     const newLinks = parsed
         .filter((u) => !existingUrls.has(u))
