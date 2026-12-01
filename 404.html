@@ -9,11 +9,8 @@
 <body>
     <p>Redirecting to the app&hellip; <a href="index.html">click here if not redirected</a>.</p>
     <script>
-        // Preserve any hash/route when redirecting from a direct-path visit
         var target = 'index.html';
-        if (window.location.hash) {
-            target += window.location.hash;
-        }
+        if (window.location.hash) target += window.location.hash;
         window.location.replace(target);
     </script>
 </body>
